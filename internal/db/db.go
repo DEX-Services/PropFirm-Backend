@@ -7,6 +7,7 @@ import (
 	"context"
 	"fmt"
 	"log"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -19,9 +20,11 @@ func Connect(ctx context.Context, connString string) (*pgxpool.Pool, error) {
 	if err != nil {
 		return nil, fmt.Errorf("parse postgres config: %w", err)
 	}
-	// Capped: this shares the Aiven instance's small connection limit (see
-	// Dex-Backend/internal/db/db.go); uncapped pgx defaults to max(4, NumCPU).
-	cfg.MaxConns = 3
+	// Capped at 20: this service has its own Aiven database (25-connection
+	// limit, 5 kept spare); uncapped pgx defaults to max(4, NumCPU).
+	cfg.MaxConns = 20
+	// Release idle connections quickly so they don't sit against the limit.
+	cfg.MaxConnIdleTime = 30 * time.Second
 	// Safe behind PgBouncer in transaction mode: cache statement
 	// descriptions client-side instead of server-side prepared statements
 	// (which a transaction-mode pooler can't pin to one backend connection).
